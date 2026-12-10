@@ -1,76 +1,96 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
-using SkyCD.Documents;
-using SkyCD.Documents.Collections;
-using SkyCD.Documents.Enum;
-using SkyCD.Plugin.Runtime.Managers;
-using SkyCD.Presentation.Catalog;
+using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.SDK.Capabilities.FileFormats;
-using SkyCD.TestSupport;
 using Xunit;
 
 namespace SkyCD.Plugin.FileFormat.Html.Export.Tests;
 
-public sealed class ExportFormatTests
+public sealed class ExportFormatTests : IDisposable
 {
-    [Theory]
-    [InlineData(false, null)]
-    [InlineData(true, "skycd-html")]
-    public async Task LossyHtmlExportWritesTheTarget(bool targetExists, string? selectedFormatId)
+    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("skycd-html-tests-");
+
+    [Fact]
+    public async Task LossyHtmlExporterReportsMissingFieldsAndWritesTheTarget()
     {
-        var service = new FormatExportTestWriter(new FileFormatManager(
-            [new HtmlCatalogExportPlugin()]));
-        using var workspace = new TestWorkspace();
-        var target = workspace.GetPath("export.html");
-        if (targetExists)
-        {
-            await File.WriteAllTextAsync(target, "previous export");
-        }
-
-        FileFormatDataLossItem[] scope = [new(FileFormatDataLossCategories.Statuses, "statusDefinitions", 13)];
-        await service.ExportAsync(target, selectedFormatId, BuildDocuments(), scope);
-
-        Assert.Contains("Track.mp3", await File.ReadAllTextAsync(target));
-    }
-
-    private static List<CatalogDocument> BuildDocuments() =>
-    [
-        new()
-        {
-            Id = "root-1",
-            Name = "Root Folder",
-            Type = CatalogDocumentType.Folder,
-            ChildrenCount = 1,
-            Properties = new PropertiesCollection { ["Path"] = @"C:\Music" }
-        },
-        new()
-        {
-            Id = "file-1",
-            ParentId = "root-1",
-            Name = "Track.mp3",
-            Type = CatalogDocumentType.File,
-            Size = 12345,
-            Properties = new PropertiesCollection { ["Path"] = @"C:\Music\Track.mp3" }
-        }
-    ];
-
-    private sealed class FormatExportTestWriter(FileFormatManager formats)
-    {
-        public Task ExportAsync(string path, string? formatId, IReadOnlyList<CatalogDocument> documents,
-            IReadOnlyList<FileFormatDataLossItem> scope)
-        {
-            var rows = CatalogSaveSnapshot.BuildRows(documents);
-            for (var index = 0; index < documents.Count; index++)
+        IFileExporter exporter = new HtmlCatalogExportPlugin();
+        var target = Path.Combine(workspace.FullName, "export.html");
+        CatalogRecord[] records =
+        [
+            new("root-1", "Root Folder", CatalogRecordKind.Folder),
+            new("file-1", "Track.mp3", CatalogRecordKind.File)
             {
-                if (documents[index].Properties.TryGetValue("LastWriteTime", out var value))
-                {
-                    rows[index]["modified"] = value;
-                }
+                ParentId = "root-1",
+                Size = 12345,
+                Status = "Loaned",
+                Properties = new Dictionary<string, object?> { ["Artist"] = "Example" }
             }
+        ];
+        var loss = await exporter.AssessDataLossAsync(target, records.ToAsyncEnumerable());
+        Assert.Contains(loss, item => item.Name == FileFormatDataLossFields.Status);
+        Assert.Contains(loss, item => item.Name == FileFormatDataLossFields.PropertyKeyPrefix + "Artist");
 
-            return formats.WriteFileAsync(formatId ?? "skycd-html", path, rows, overwrite: true,
-                catalogScopeItems: scope);
-        }
+        await exporter.WriteAsync(target, records.ToAsyncEnumerable());
+
+        var content = await File.ReadAllTextAsync(target);
+        Assert.Contains("Track.mp3", content);
     }
+
+    [Fact]
+    public async Task WriteAsync_PreservesEncodingEscapingAndNavigationInNodeIdOrder()
+    {
+        IFileExporter exporter = new HtmlCatalogExportPlugin();
+        var target = Path.Combine(workspace.FullName, "export.html");
+        CatalogRecord[] records =
+        [
+            new("b<", "Écho <&>", CatalogRecordKind.File) { ParentId = "a&", Size = 42 },
+            new("a&", "Alpha", CatalogRecordKind.Folder)
+        ];
+        var length = await exporter.WriteAsync(target, records.ToAsyncEnumerable());
+
+        var bytes = await File.ReadAllBytesAsync(target);
+        Assert.Equal(bytes.LongLength, length);
+        Assert.False(bytes.AsSpan().StartsWith(Encoding.UTF8.GetPreamble()));
+        var content = Encoding.UTF8.GetString(bytes);
+        Assert.Contains("<html lang=\"en\">", content);
+        Assert.Contains("<meta charset=\"utf-8\">", content);
+        Assert.Contains("href=\"#node-1\">Alpha</a>", content);
+        Assert.Contains($"href=\"#node-2\">{WebUtility.HtmlEncode("Écho <&>")}</a>", content);
+        Assert.Contains("<section id=\"node-1\">", content);
+        Assert.Contains("ID: b&lt;", content);
+        Assert.Contains("ParentId: a&amp;", content);
+        Assert.Contains("Kind: file", content);
+        Assert.Contains("SizeBytes: 42", content);
+        Assert.DoesNotContain("Écho <&>", content);
+    }
+
+    [Fact]
+    public async Task WriteAsync_PropagatesCancellationWithoutCreatingAnOutput()
+    {
+        var target = Path.Combine(workspace.FullName, "export.html");
+        var canceled = new CancellationToken(canceled: true);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            new HtmlCatalogExportPlugin().WriteAsync(target, AsyncEnumerable.Empty<CatalogRecord>(), cancellationToken: canceled));
+        Assert.False(File.Exists(target));
+    }
+    [Fact]
+    public async Task WriteAsync_PreservesAnExistingTarget()
+    {
+        var target = Path.Combine(workspace.FullName, "export.html");
+        await File.WriteAllTextAsync(target, "previous export");
+
+        await Assert.ThrowsAsync<IOException>(() =>
+            new HtmlCatalogExportPlugin().WriteAsync(target, AsyncEnumerable.Empty<CatalogRecord>()));
+
+        Assert.Equal("previous export", await File.ReadAllTextAsync(target));
+    }
+
+    public void Dispose() => workspace.Delete(recursive: true);
 }
