@@ -52,5 +52,3 @@ This plugin saves your SkyCD catalog as a single HTML page that opens in any web
   dotnet build src/SkyCD.Plugin.FileFormat.Html.Export/SkyCD.Plugin.FileFormat.Html.Export.csproj -c Release
   dotnet test tests/SkyCD.Plugin.FileFormat.Html.Export.Tests/SkyCD.Plugin.FileFormat.Html.Export.Tests.csproj -c Release
   ```
-
-The plugin is licensed under the MIT license; see [LICENSE](LICENSE).
