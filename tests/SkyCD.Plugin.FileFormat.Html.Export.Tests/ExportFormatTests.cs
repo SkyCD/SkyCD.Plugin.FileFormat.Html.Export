@@ -1,3 +1,4 @@
+using SkyCD.Testing;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -32,11 +33,11 @@ public sealed class ExportFormatTests : IDisposable
                 Properties = new Dictionary<string, object?> { ["Artist"] = "Example" }
             }
         ];
-        var loss = await exporter.AssessDataLossAsync(target, records.ToAsyncEnumerable());
+        var loss = await exporter.AssessDataLossAsync(target, new InMemoryCatalogRepository(records));
         Assert.Contains(loss, item => item.Name == FileFormatDataLossFields.Status);
         Assert.Contains(loss, item => item.Name == FileFormatDataLossFields.PropertyKeyPrefix + "Artist");
 
-        await exporter.WriteAsync(target, records.ToAsyncEnumerable());
+        await exporter.WriteAsync(target, new InMemoryCatalogRepository(records));
 
         var content = await File.ReadAllTextAsync(target);
         Assert.Contains("Track.mp3", content);
@@ -52,7 +53,7 @@ public sealed class ExportFormatTests : IDisposable
             new("b<", "Écho <&>", CatalogRecordKind.File) { ParentId = "a&", Size = 42 },
             new("a&", "Alpha", CatalogRecordKind.Folder)
         ];
-        var length = await exporter.WriteAsync(target, records.ToAsyncEnumerable());
+        var length = await exporter.WriteAsync(target, new InMemoryCatalogRepository(records));
 
         var bytes = await File.ReadAllBytesAsync(target);
         Assert.Equal(bytes.LongLength, length);
@@ -114,7 +115,7 @@ public sealed class ExportFormatTests : IDisposable
             </html>
             """.ReplaceLineEndings(Environment.NewLine) + Environment.NewLine;
 
-        var length = await new HtmlCatalogExportPlugin().WriteAsync(target, records.ToAsyncEnumerable());
+        var length = await new HtmlCatalogExportPlugin().WriteAsync(target, new InMemoryCatalogRepository(records));
 
         var bytes = await File.ReadAllBytesAsync(target);
         Assert.Equal(Encoding.UTF8.GetBytes(expected), bytes);
@@ -140,7 +141,7 @@ public sealed class ExportFormatTests : IDisposable
             </html>
             """.ReplaceLineEndings(Environment.NewLine) + Environment.NewLine;
 
-        await new HtmlCatalogExportPlugin().WriteAsync(target, AsyncEnumerable.Empty<CatalogRecord>());
+        await new HtmlCatalogExportPlugin().WriteAsync(target, new InMemoryCatalogRepository());
 
         Assert.Equal(Encoding.UTF8.GetBytes(expected), await File.ReadAllBytesAsync(target));
     }
@@ -155,7 +156,7 @@ public sealed class ExportFormatTests : IDisposable
         var target = Path.Combine(workspace.FullName, "export.html");
         CatalogRecord[] records = [new(value, value, CatalogRecordKind.File) { ParentId = value }];
 
-        await new HtmlCatalogExportPlugin().WriteAsync(target, records.ToAsyncEnumerable());
+        await new HtmlCatalogExportPlugin().WriteAsync(target, new InMemoryCatalogRepository(records));
 
         var content = await File.ReadAllTextAsync(target);
         var escaped = WebUtility.HtmlEncode(value);
@@ -173,7 +174,7 @@ public sealed class ExportFormatTests : IDisposable
         var records = Enumerable.Range(0, 1100)
             .Select(index => new CatalogRecord($"id-{index:D4}", new string('x', 1024), CatalogRecordKind.File));
 
-        await new HtmlCatalogExportPlugin().WriteAsync(target, records.ToAsyncEnumerable());
+        await new HtmlCatalogExportPlugin().WriteAsync(target, new InMemoryCatalogRepository(records));
 
         var content = await File.ReadAllTextAsync(target);
         Assert.True(content.Length > 1024 * 1024);
@@ -197,7 +198,7 @@ public sealed class ExportFormatTests : IDisposable
         }
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            new HtmlCatalogExportPlugin().WriteAsync(target, Records(), cancellationToken: cancellation.Token));
+            new HtmlCatalogExportPlugin().WriteAsync(target, new StreamingCatalogRepository(Records()), cancellationToken: cancellation.Token));
 
         Assert.False(File.Exists(target));
     }
@@ -209,7 +210,7 @@ public sealed class ExportFormatTests : IDisposable
         var canceled = new CancellationToken(canceled: true);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            new HtmlCatalogExportPlugin().WriteAsync(target, AsyncEnumerable.Empty<CatalogRecord>(), cancellationToken: canceled));
+            new HtmlCatalogExportPlugin().WriteAsync(target, new InMemoryCatalogRepository(), cancellationToken: canceled));
         Assert.False(File.Exists(target));
     }
     [Fact]
@@ -219,7 +220,7 @@ public sealed class ExportFormatTests : IDisposable
         await File.WriteAllTextAsync(target, "previous export");
 
         await Assert.ThrowsAsync<IOException>(() =>
-            new HtmlCatalogExportPlugin().WriteAsync(target, AsyncEnumerable.Empty<CatalogRecord>()));
+            new HtmlCatalogExportPlugin().WriteAsync(target, new InMemoryCatalogRepository()));
 
         Assert.Equal("previous export", await File.ReadAllTextAsync(target));
     }
