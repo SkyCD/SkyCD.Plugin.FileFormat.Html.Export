@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <ItemGroup>
         <PackageReference Include="SkyCD.SDK" Version="[$(SkyCdSdkVersion)]"/>
+        <PackageReference Include="Scriban" Version="7.6.1" />
     </ItemGroup>
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
@@ -11,6 +12,10 @@
         <AssemblyTitle>HTML Catalog Export</AssemblyTitle>
         <Description>Exports the catalog as a browsable HTML document.</Description>
     </PropertyGroup>
+    <ItemGroup>
+        <EmbeddedResource Include="Parsing/Catalog.html.scriban" LogicalName="SkyCD.Html.CatalogTemplate" />
+        <None Update="SCRIBAN-NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
     <ItemGroup>
         <AssemblyMetadata Include="AuthorUrl" Value="https://sourceforge.net/projects/skycd/"/>
     </ItemGroup>

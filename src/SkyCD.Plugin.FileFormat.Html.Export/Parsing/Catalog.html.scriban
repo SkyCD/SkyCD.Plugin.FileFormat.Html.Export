@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SkyCD Catalog Export</title>
+<style>.catalog-name { white-space: pre-wrap; overflow-wrap: anywhere; }</style></head>
+<body>
+<h1>SkyCD Catalog Export</h1>
+<nav><ul>
+{{ for row in rows }}<li><a class="catalog-name" href="#{{ row.section_id }}">{{ row.name }}</a></li>
+{{ end }}</ul></nav>
+<main>
+{{ for row in rows }}<section id="{{ row.section_id }}">
+<h2 class="catalog-name">{{ row.name }}</h2>
+<ul>
+<li>ID: {{ row.id }}</li>
+<li>Kind: {{ row.kind }}</li>
+<li>ParentId: {{ row.parent_id }}</li>
+<li>SizeBytes: {{ row.size_bytes }}</li>
+</ul>
+</section>
+{{ end }}</main>
+</body>
+</html>
