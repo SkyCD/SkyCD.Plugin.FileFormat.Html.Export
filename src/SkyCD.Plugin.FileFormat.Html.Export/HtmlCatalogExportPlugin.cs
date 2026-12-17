@@ -4,7 +4,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Net;
+using Scriban;
+using Scriban.Runtime;
+using Scriban.Syntax;
+using SkyCD.Plugin.FileFormat.Html.Export.Parsing;
 using System.Text;
 using System.Threading.Tasks;
 using System.Threading;
@@ -14,6 +17,8 @@ namespace SkyCD.Plugin.FileFormat.Html.Export;
 
 public sealed class HtmlCatalogExportPlugin : IFileExporter
 {
+    private static readonly Template CatalogTemplate = LoadTemplate();
+
     public FileFormatDescriptor SupportedFormat =>
         new(
             FormatId: "skycd-html",
@@ -49,59 +54,52 @@ public sealed class HtmlCatalogExportPlugin : IFileExporter
             rows.Add(record);
         }
 
-        var orderedRows = rows.OrderBy(static row => row.Id, StringComparer.Ordinal).ToArray();
-
-        var builder = new StringBuilder();
-        builder.AppendLine("<!doctype html>");
-        builder.AppendLine("<html lang=\"en\">");
-        builder.AppendLine("<head><meta charset=\"utf-8\"><title>SkyCD Catalog Export</title>");
-        builder.AppendLine("<style>.catalog-name { white-space: pre-wrap; overflow-wrap: anywhere; }</style></head>");
-        builder.AppendLine("<body>");
-        builder.AppendLine("<h1>SkyCD Catalog Export</h1>");
-        builder.AppendLine("<nav><ul>");
-
-        for (var index = 0; index < orderedRows.Length; index++)
+        var orderedRows = rows.OrderBy(static row => row.Id, StringComparer.Ordinal)
+            .Select((row, index) =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return new ScriptObject
+                {
+                    ["section_id"] = GetSectionId(index),
+                    ["id"] = row.Id,
+                    ["parent_id"] = row.ParentId ?? string.Empty,
+                    ["kind"] = row.Kind.ToString().ToLowerInvariant(),
+                    ["name"] = row.Name,
+                    ["size_bytes"] = row.Size.ToString(CultureInfo.InvariantCulture)
+                };
+            }).ToArray();
+        var context = new HtmlTemplateContext
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var name = WebUtility.HtmlEncode(orderedRows[index].Name);
-            builder.AppendLine($"<li><a class=\"catalog-name\" href=\"#{GetSectionId(index)}\">{name}</a></li>");
-        }
-
-        builder.AppendLine("</ul></nav>");
-        builder.AppendLine("<main>");
-
-        for (var index = 0; index < orderedRows.Length; index++)
+            CancellationToken = cancellationToken,
+            LoopLimit = 0,
+            LimitToString = 0,
+            StrictVariables = true
+        };
+        context.PushGlobal(new ScriptObject { ["rows"] = orderedRows });
+        string document;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var row = orderedRows[index];
-            var nodeId = WebUtility.HtmlEncode(row.Id);
-            var parentId = WebUtility.HtmlEncode(row.ParentId ?? string.Empty);
-            var kind = WebUtility.HtmlEncode(row.Kind.ToString().ToLowerInvariant());
-            var name = WebUtility.HtmlEncode(row.Name);
-            var sizeBytes = WebUtility.HtmlEncode(row.Size.ToString(CultureInfo.InvariantCulture));
-
-            builder.AppendLine($"<section id=\"{GetSectionId(index)}\">");
-            builder.AppendLine($"<h2 class=\"catalog-name\">{name}</h2>");
-            builder.AppendLine("<ul>");
-            builder.AppendLine($"<li>ID: {nodeId}</li>");
-            builder.AppendLine($"<li>Kind: {kind}</li>");
-            builder.AppendLine($"<li>ParentId: {parentId}</li>");
-            builder.AppendLine($"<li>SizeBytes: {sizeBytes}</li>");
-            builder.AppendLine("</ul>");
-            builder.AppendLine("</section>");
+            document = CatalogTemplate.Render(context);
         }
-
-        builder.AppendLine("</main>");
-        builder.AppendLine("</body>");
-        builder.AppendLine("</html>");
+        catch (ScriptAbortException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
 
         cancellationToken.ThrowIfCancellationRequested();
         await using var target = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write,
             FileShare.None, bufferSize: 4096, useAsync: true);
         await using var writer = new StreamWriter(target, new UTF8Encoding(false), leaveOpen: true);
-        await writer.WriteAsync(builder.ToString().AsMemory(), cancellationToken);
+        await writer.WriteAsync(document.AsMemory(), cancellationToken);
         await writer.FlushAsync(cancellationToken);
         return target.Length;
+    }
+
+    private static Template LoadTemplate()
+    {
+        using var stream = typeof(HtmlCatalogExportPlugin).Assembly.GetManifestResourceStream("SkyCD.Html.CatalogTemplate")!;
+        using var reader = new StreamReader(stream);
+        return Template.Parse(reader.ReadToEnd().ReplaceLineEndings(Environment.NewLine));
     }
 
     private static string GetSectionId(int index) =>

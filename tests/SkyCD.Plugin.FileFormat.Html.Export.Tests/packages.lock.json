@@ -47,6 +47,11 @@
           "Microsoft.TestPlatform.ObjectModel": "18.11.0"
         }
       },
+      "Scriban": {
+        "type": "Transitive",
+        "resolved": "7.6.1",
+        "contentHash": "EHEiHXenLu4qbPE+pplWzPKX937juMGW5BPVCHF8pyllWvQP0H57BAtWxiyMTk4G+aKH8iHLKgcoYSHemP6DJg=="
+      },
       "SkyCD.SDK": {
         "type": "Transitive",
         "resolved": "3.0.0-alpha.86",
@@ -95,6 +100,7 @@
       "skycd.plugin.fileformat.html.export": {
         "type": "Project",
         "dependencies": {
+          "Scriban": "[7.6.1, )",
           "SkyCD.SDK": "[3.0.0-alpha.86, 3.0.0-alpha.86]"
         }
       }

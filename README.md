@@ -46,6 +46,7 @@ This plugin saves your SkyCD catalog as a single HTML page that opens in any web
 
 - Report bugs and request features through [GitHub Issues](https://github.com/SkyCD/SkyCD.Plugin.FileFormat.Html.Export/issues).
 - To add a feature or fix a bug, fork the repository and open a pull request against `main`.
+- The document layout lives in the embedded `Parsing/Catalog.html.scriban` template, rendered with Scriban. Every interpolated value is automatically HTML-escaped by the rendering context; do not apply an additional escape filter. The migration preserves the previous output byte-for-byte, including platform line endings and UTF-8 without a BOM.
 - Development setup: the current .NET SDK and access to the SkyCD GitHub Packages feed. This repository builds from published packages only, so no SkyCD host checkout is needed.
 - Build and test:
   ```sh
