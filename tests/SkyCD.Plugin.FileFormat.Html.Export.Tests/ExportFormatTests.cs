@@ -30,7 +30,7 @@ public sealed class ExportFormatTests : IDisposable
                 ParentId = "root-1",
                 Size = 12345,
                 Status = "Loaned",
-                Properties = new Dictionary<string, object?> { ["Artist"] = "Example" }
+                Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["Artist"] = "Example" }
             }
         ];
         var loss = await exporter.AssessDataLossAsync(target, new InMemoryCatalogRepository(records));
