@@ -42,6 +42,12 @@ This plugin saves your SkyCD catalog as a single HTML page that opens in any web
 - The export does not overwrite an existing file: if the target file already exists, the export fails and leaves the file untouched.
 - There are no export options; the format is fixed.
 
+## License
+
+[MIT](LICENSE). Bundled dependencies retain their own licenses:
+
+- [Scriban](third-party-licenses/Scriban) (BSD-2-Clause)
+
 ## Contributing
 
 - Report bugs and request features through [GitHub Issues](https://github.com/SkyCD/SkyCD.Plugin.FileFormat.Html.Export/issues).
