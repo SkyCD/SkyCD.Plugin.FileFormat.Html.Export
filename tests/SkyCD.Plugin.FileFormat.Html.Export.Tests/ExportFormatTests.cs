@@ -1,4 +1,5 @@
 using SkyCD.Testing;
+using SkyCD.SDK.Models;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,10 +23,10 @@ public sealed class ExportFormatTests : IDisposable
     {
         IFileExporter exporter = new HtmlCatalogExportPlugin();
         var target = Path.Combine(workspace.FullName, "export.html");
-        CatalogRecord[] records =
+        CatalogItem[] records =
         [
-            new("root-1", "Root Folder", CatalogRecordKind.Folder),
-            new("file-1", "Track.mp3", CatalogRecordKind.File)
+            new("root-1", "Root Folder", CatalogItemKind.Folder),
+            new("file-1", "Track.mp3", CatalogItemKind.File)
             {
                 ParentId = "root-1",
                 Size = 12345,
@@ -48,10 +49,10 @@ public sealed class ExportFormatTests : IDisposable
     {
         IFileExporter exporter = new HtmlCatalogExportPlugin();
         var target = Path.Combine(workspace.FullName, "export.html");
-        CatalogRecord[] records =
+        CatalogItem[] records =
         [
-            new("b<", "Écho <&>", CatalogRecordKind.File) { ParentId = "a&", Size = 42 },
-            new("a&", "Alpha", CatalogRecordKind.Folder)
+            new("b<", "Écho <&>", CatalogItemKind.File) { ParentId = "a&", Size = 42 },
+            new("a&", "Alpha", CatalogItemKind.Folder)
         ];
         var length = await exporter.WriteAsync(target, new InMemoryCatalogRepository(records));
 
@@ -75,10 +76,10 @@ public sealed class ExportFormatTests : IDisposable
     public async Task WriteAsync_MatchesTheOriginalDocumentByteForByte()
     {
         var target = Path.Combine(workspace.FullName, "export.html");
-        CatalogRecord[] records =
+        CatalogItem[] records =
         [
-            new("z<&\"'", "Name <&\"'", CatalogRecordKind.File) { ParentId = "p<&\"'", Size = 42 },
-            new("a", "Root", CatalogRecordKind.Folder)
+            new("z<&\"'", "Name <&\"'", CatalogItemKind.File) { ParentId = "p<&\"'", Size = 42 },
+            new("a", "Root", CatalogItemKind.Folder)
         ];
         var expected = """
             <!doctype html>
@@ -154,7 +155,7 @@ public sealed class ExportFormatTests : IDisposable
     public async Task WriteAsync_TreatsNamesAndFieldsAsEscapedData(string value)
     {
         var target = Path.Combine(workspace.FullName, "export.html");
-        CatalogRecord[] records = [new(value, value, CatalogRecordKind.File) { ParentId = value }];
+        CatalogItem[] records = [new(value, value, CatalogItemKind.File) { ParentId = value }];
 
         await new HtmlCatalogExportPlugin().WriteAsync(target, new InMemoryCatalogRepository(records));
 
@@ -172,7 +173,7 @@ public sealed class ExportFormatTests : IDisposable
     {
         var target = Path.Combine(workspace.FullName, "export.html");
         var records = Enumerable.Range(0, 1100)
-            .Select(index => new CatalogRecord($"id-{index:D4}", new string('x', 1024), CatalogRecordKind.File));
+            .Select(index => new CatalogItem($"id-{index:D4}", new string('x', 1024), CatalogItemKind.File));
 
         await new HtmlCatalogExportPlugin().WriteAsync(target, new InMemoryCatalogRepository(records));
 
@@ -190,9 +191,9 @@ public sealed class ExportFormatTests : IDisposable
     {
         var target = Path.Combine(workspace.FullName, "export.html");
         using var cancellation = new CancellationTokenSource();
-        async IAsyncEnumerable<CatalogRecord> Records()
+        async IAsyncEnumerable<CatalogItem> Records()
         {
-            yield return new CatalogRecord("root", "Root", CatalogRecordKind.Folder);
+            yield return new CatalogItem("root", "Root", CatalogItemKind.Folder);
             await Task.Yield();
             cancellation.Cancel();
         }
