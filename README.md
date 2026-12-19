@@ -34,7 +34,7 @@ This plugin saves your SkyCD catalog as a single HTML page that opens in any web
 - A navigation list at the top links to each entry, so you can jump straight to it in the browser.
 - One section per entry with the entry name as its heading and four fields: ID, Kind (`folder` or `file`), ParentId, and SizeBytes. The ParentId values preserve the folder hierarchy as references; the page does not nest folders.
 - Entries are sorted by their ID.
-- All names and values are HTML-escaped, so entry names containing characters like `<`, `&`, or quotes display correctly and cannot inject markup.
+- All names and values are HTML-escaped, so entry names containing characters like less-than signs, ampersands, or quotes display correctly and cannot inject markup.
 
 ## Not supported
 
