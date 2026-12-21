@@ -1,5 +1,6 @@
+using SkyCD.SDK.FileFormats.DataLoss;
 using SkyCD.Testing;
-using SkyCD.SDK.Models;
+using SkyCD.SDK.Database.Catalog.Items;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -8,8 +9,8 @@ using System.Net;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Capabilities.FileFormats;
+
+using SkyCD.SDK.FileFormats.Writing;
 using Xunit;
 
 namespace SkyCD.Plugin.FileFormat.Html.Export.Tests;
@@ -21,7 +22,7 @@ public sealed class ExportFormatTests : IDisposable
     [Fact]
     public async Task LossyHtmlExporterReportsMissingFieldsAndWritesTheTarget()
     {
-        IFileExporter exporter = new HtmlCatalogExportPlugin();
+        IFileExporterCapability exporter = new HtmlCatalogExportPlugin();
         var target = Path.Combine(workspace.FullName, "export.html");
         CatalogItem[] records =
         [
@@ -31,12 +32,12 @@ public sealed class ExportFormatTests : IDisposable
                 ParentId = "root-1",
                 Size = 12345,
                 Status = "Loaned",
-                Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["Artist"] = "Example" }
+                Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection { ["Artist"] = "Example" }
             }
         ];
         var loss = await exporter.AssessDataLossAsync(target, new InMemoryCatalogRepository(records));
-        Assert.Contains(loss, item => item.Name == FileFormatDataLossFields.Status);
-        Assert.Contains(loss, item => item.Name == FileFormatDataLossFields.PropertyKeyPrefix + "Artist");
+        Assert.True(loss[FileFormatDataLossCategories.EntryStatuses] > 0);
+        Assert.True(loss[FileFormatDataLossCategories.EntryProperties] > 0);
 
         await exporter.WriteAsync(target, new InMemoryCatalogRepository(records));
 
@@ -47,7 +48,7 @@ public sealed class ExportFormatTests : IDisposable
     [Fact]
     public async Task WriteAsync_PreservesEncodingEscapingAndNavigationInNodeIdOrder()
     {
-        IFileExporter exporter = new HtmlCatalogExportPlugin();
+        IFileExporterCapability exporter = new HtmlCatalogExportPlugin();
         var target = Path.Combine(workspace.FullName, "export.html");
         CatalogItem[] records =
         [
